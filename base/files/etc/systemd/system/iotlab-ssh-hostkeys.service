@@ -1,0 +1,14 @@
+[Unit]
+Description=Generate the missing ssh host keys
+# The gateway images get the shared host keys of the site when deployed,
+# the open Linux images have none: generated at the first boot of an
+# experiment (kept on the per experiment root filesystem).
+ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ssh-keygen -A
+
+[Install]
+WantedBy=multi-user.target

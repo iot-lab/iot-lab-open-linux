@@ -1,0 +1,13 @@
+[Unit]
+Description=Serial port of the open node of the Linux node on TCP port 20000
+ConditionPathExists=/var/local/config/linux_open_node_type
+Requires=iotlab-boot-setup.service
+After=iotlab-boot-setup.service iotlab-flash-idle.service
+
+[Service]
+ExecStart=/usr/local/bin/serial_redirection
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

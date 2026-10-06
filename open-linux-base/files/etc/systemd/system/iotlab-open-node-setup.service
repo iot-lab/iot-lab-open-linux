@@ -1,0 +1,12 @@
+[Unit]
+Description=IoT-LAB open Linux node setup (user shared directory, IPv6)
+Requires=iotlab-boot-setup.service
+After=iotlab-boot-setup.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/iotlab-open-node-setup
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=IoT-LAB node boot time setup (name resolution, time, configuration)
+After=local-fs.target
+Before=chrony.service ssh.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/iotlab-boot-setup
+
+[Install]
+WantedBy=multi-user.target

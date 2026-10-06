@@ -1,0 +1,33 @@
+#!/bin/bash
+#
+# Boot time setup of the IoT-LAB open Linux nodes, run by
+# iotlab-open-node-setup.service after iotlab-boot-setup.service:
+# - shared directory of the user of the experiment, mounted from
+#   /iotlab/images/<node address>/shared on the site NFS server, on
+#   /root/shared (/home/root/shared: /home/root is /root)
+# - IPv6 address and route of the node, from /var/local/config/ipv6
+#   (INET6_ADDR, GATEWAY6_ADDR)
+
+set -eu
+
+IFACE=eth0
+CONF_DIR=/var/local/config
+SHARED_DIR=/root/shared
+NFS_OPTIONS="rw,relatime,vers=3,rsize=131072,wsize=131072,hard,nolock,proto=tcp,timeo=600,retrans=2"
+
+nfs_server=$(grep -oE "([0-9]{1,3}\.){3}[0-9]{1,3}" /proc/net/nfsfs/servers | head -1)
+ip_addr=$(ip -4 -o addr show dev "$IFACE" | grep -v secondary | sed -n 's/.* inet \([0-9.]*\)\/.*/\1/p' | head -1)
+
+mkdir -p "$SHARED_DIR"
+if ! mountpoint -q "$SHARED_DIR"; then
+    # exported per experiment only: not an error outside experiments
+    mount -t nfs -o "$NFS_OPTIONS" "$nfs_server:/iotlab/images/$ip_addr/shared" "$SHARED_DIR" \
+        || echo "iotlab-open-node-setup: no shared directory exported for $ip_addr" >&2
+fi
+
+if [ -f "$CONF_DIR/ipv6" ]; then
+    # shellcheck disable=SC1091
+    . "$CONF_DIR/ipv6"
+    ip -6 addr replace "$INET6_ADDR" dev "$IFACE"
+    ip -6 route replace default via "$GATEWAY6_ADDR" dev "$IFACE"
+fi

@@ -1,0 +1,179 @@
+# iot-lab-open-linux
+
+Netbooted Debian root filesystems of the IoT-LAB nodes, built as OCI
+(Docker) images. They replace the Yocto images (iot-lab-yocto). The images
+are not run as containers: iot-lab-install unpacks them on the site hosts
+and the nodes boot them over NFS.
+
+```
+iot-lab-linux-base                 netbooted node system, kernels, node tools
+ |-- iot-lab-gateway-rootfs        gateway server (iot-lab-gateway)
+ `-- iot-lab-open-linux-base       open Linux node services
+      |-- iot-lab-open-linux-iotlab    official IoT-LAB open Linux image
+      `-- <user images>                FROM iot-lab-open-linux-base
+```
+
+| Target (Dockerfile) | Image                                  |
+|---------------------|----------------------------------------|
+| `base`              | `fitiotlab/iot-lab-linux-base`         |
+| `open-linux-base`   | `fitiotlab/iot-lab-open-linux-base`    |
+| `open-linux-iotlab` | `fitiotlab/iot-lab-open-linux-iotlab`  |
+
+| Platform       | Boards                                     |
+|----------------|--------------------------------------------|
+| `linux/arm/v7` | A8 (var-som-am35), Raspberry Pi 2, 3 and 4 |
+| `linux/arm64`  | Raspberry Pi 5                             |
+
+## base
+
+What every IoT-LAB node needs to boot and to drive its hardware, gateways
+and open Linux nodes:
+
+- Debian trixie with systemd (without `systemd-sysv`), sshd, chrony,
+  nfs-common, the A8 NAND tools (`fw_printenv`, `fw_setenv`, mtd-utils).
+- `/sbin/init` (`base/files/usr/sbin/init`): the kernel mounts the root
+  filesystem over NFS.
+  - writable root (open Linux nodes: per experiment writable root):
+    systemd starts directly, the changes persist until the end of the
+    experiment.
+  - read-only root (gateways: read-only export shared by every gateway of a
+    type): a RAM overlay (tmpfs) is stacked on top of it, everything written
+    is lost at reboot.
+
+  `iotlab.overlay=1|0` on the kernel command line forces or disables the
+  overlay, `iotlab.overlay_size=` sets its size (25% of the RAM by default).
+- `iotlab-boot-setup.service`: name resolution from the kernel DHCP
+  configuration, `nfsserver` and `networkgateway` host names, chrony
+  synchronized with the default router, node configuration directory
+  (`/var/local/config`, NFS mount of `/iotlab/images/<address>/conf`), host
+  name. The images add their own services after it.
+- `iotlab-ssh-hostkeys.service`: generates the ssh host keys when the image
+  has none.
+- The network is configured by the kernel only (NFS root): no network
+  manager, kernel interface names (`eth0`).
+- IoT-LAB node tools, cross-compiled from pinned revisions (`tools` stage):
+  openocd 0.11 (`/usr/local`) and the development openocd
+  (`/opt/openocd-dev`), oml2, control_node_serial, ftdi-utils, edbg,
+  ykushcmd, mjpg-streamer, cc2538-bsl, pycom-utils, and the gateway code
+  (`GATEWAY_CODE_REV` of iot-lab-gateway: `iotlab_flash`,
+  `serial_redirection`, udev rules). The gateway server itself is only
+  enabled in the gateway images.
+- Label `org.iot-lab.linux-base.version` (the tag of the base image),
+  inherited by the images built on it: the nodes boot the kernels of the
+  base version deployed on the site, so an open Linux image must be built on
+  that version for its kernel modules to match.
+- Kernels and boot files per board in `/boot/iotlab/<type>`, copied to the
+  site TFTP server by iot-lab-install:
+
+  | Type       | Files                                                               |
+  |------------|---------------------------------------------------------------------|
+  | `a8`       | `uImage`, `uImage-mtd-rw` (writable NAND), from iot-lab-yocto        |
+  | `rpi2/3/4` | `zImage` (`linux-image-rpi-v7`), `bcm27*.dtb`, `boot.scr` (second stage U-Boot script) |
+  | `rpi5`     | `Image` (`linux-image-rpi-2712`), `bcm2712*.dtb`, `overlays/`, `config.txt` |
+
+## open-linux-base
+
+`base` and what an open Linux node needs to work in an experiment. The base
+of the open Linux images, official and of the users:
+
+- `iotlab-open-node-setup.service`: shared directory of the user of the
+  experiment (`/root/shared`, NFS mount of `/iotlab/images/<address>/shared`)
+  and IPv6 configuration of the node (`/var/local/config/ipv6`).
+- `iotlab-flash-idle.service`: idle firmware on the open node of the Linux
+  node at boot (e.g. the M3 of the A8, `linux_open_node_type` of the node
+  configuration), `iotlab-serial-redirection.service`: its serial port on
+  TCP port 20000.
+- `/home/root` is a link to `/root`: the experiment setup of the site hosts
+  (`start_stop_experiment`) writes the ssh keys of the user in
+  `/home/root/.ssh` and mounts `/home/root/shared`, as with the Yocto images.
+
+## open-linux-iotlab
+
+The official IoT-LAB open Linux image: `open-linux-base` and the
+environment of the Yocto open A8 image (build-essential, cmake, gdb,
+valgrind, git, python3 with numpy, zmq, paho-mqtt, pycryptodome, scons...,
+network tools, mosquitto, openvpn, a Java runtime).
+
+Not in the image compared to the Yocto open A8 image: wpantund and
+mosquitto-rsmb (not packaged in Debian), the python hkdf module (pure python,
+`pip install hkdf` if needed); `cbor` is replaced by `cbor2`.
+
+## Build your own image (users)
+
+A user image is a Dockerfile based on `fitiotlab/iot-lab-open-linux-base`,
+the image published by IoT-LAB. Everything needed to boot and run on the
+nodes comes with it: kernels and boot files of every board, init, IoT-LAB
+services and tools. There is nothing else to provide, in particular no
+kernel: only the software of the experiment.
+
+Requirements: Docker with buildx. On an x86 machine, ARM emulation to run
+the commands of the Dockerfile (`RUN apt-get ...`) for the nodes platform:
+
+    $ sudo apt install qemu-user-binfmt     # or: docker run --privileged --rm tonistiigi/binfmt --install arm,arm64
+    $ docker run --rm --platform linux/arm/v7 debian:trixie uname -m    # armv7l
+
+Dockerfile (e.g. in an empty directory):
+
+    FROM fitiotlab/iot-lab-open-linux-base:<tag>
+    RUN apt-get update && \
+        apt-get install -y --no-install-recommends python3-numpy tcpdump && \
+        rm -rf /var/lib/apt/lists/*
+    COPY my-experiment/ /opt/my-experiment/
+
+Build for the platform of the nodes, `linux/arm/v7` for the A8 and
+Raspberry Pi 2/3/4 nodes (`linux/arm64` for the Raspberry Pi 5), and push
+it to a registry the infrastructure can pull from:
+
+    $ docker login
+    $ docker buildx build --platform linux/arm/v7 -t <registry>/<user>/<image>:<tag> --push .
+
+To try it before, load it locally and run commands in it (emulated, the
+IoT-LAB services don't run in a container):
+
+    $ docker buildx build --platform linux/arm/v7 -t my-image --load .
+    $ docker run --rm --platform linux/arm/v7 my-image python3 -c "import numpy"
+
+Rules:
+
+- keep `/sbin/init`, the IoT-LAB services and `/home/root` of the base
+  image (don't replace the init system, don't remove openssh-server).
+- don't install a network manager or reconfigure `eth0`: the root
+  filesystem is on NFS, the network is configured by the kernel.
+- the node runs the kernel of its base image: kernel modules come with it,
+  don't install other kernels.
+- build `FROM` a recent `iot-lab-open-linux-base` tag: the infrastructure
+  may refuse images based on old versions.
+
+`fitiotlab/iot-lab-open-linux-iotlab`, the official IoT-LAB image, is built
+the same way (target `open-linux-iotlab` of the Dockerfile of this
+repository).
+
+## Build the IoT-LAB images (maintainers)
+
+Building `base` needs the A8 kernels built by iot-lab-yocto, the other
+images are built on top of it. The ARM images are built with Docker buildx.
+On an x86 host, the package installations of the target platform run under
+emulation (qemu user mode): register the qemu binfmt handlers first, e.g.
+`sudo apt install qemu-user-binfmt`. Without them the build fails with
+`exec /bin/sh: exec format error`. The node tools are cross-compiled on the
+build machine.
+
+    $ make base-armhf A8_KERNEL_DIR=<iot-lab-yocto>/build-a8/tmp/deploy/images/var-som-am35 \
+          A8_KERNEL_MTD_RW_DIR=<iot-lab-yocto>/build-a8/tmp/deploy/images/var-som-am35-mtd-rw
+    $ make open-linux-iotlab-armhf A8_KERNEL_DIR=<...> A8_KERNEL_MTD_RW_DIR=<...>
+    $ make open-linux-base-arm64
+
+`<target>-armhf` and `<target>-arm64` build one platform and load the image
+in the local Docker daemon (a local tag holds one platform only).
+`make push-<target>` builds both platforms and pushes the multi-platform
+image (`docker login` first), with its own buildx builder
+(`iot-lab-multiarch`, docker-container driver, created by `make builder`):
+the default builder can't build multi-platform images.
+
+Variables:
+
+* `TAG`: image tag, `git describe` by default
+* `IMAGE_PREFIX`: `fitiotlab/iot-lab` by default
+* `A8_KERNEL_DIR`, `A8_KERNEL_MTD_RW_DIR`: deploy directories of the
+  iot-lab-yocto `a8` kernels (`make TARGET=a8 build-kernel`,
+  `build-kernel-mtd-rw`). Without them the armhf images have no A8 kernel.

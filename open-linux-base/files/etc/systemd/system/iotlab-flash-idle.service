@@ -1,0 +1,14 @@
+[Unit]
+Description=Flash the idle firmware on the open node of the Linux node (e.g. A8 M3)
+# open node type of the Linux node, from the node configuration
+ConditionPathExists=/var/local/config/linux_open_node_type
+Requires=iotlab-boot-setup.service
+After=iotlab-boot-setup.service
+
+[Service]
+Type=oneshot
+Environment=FW=idle
+ExecStart=/usr/local/bin/iotlab_flash
+
+[Install]
+WantedBy=multi-user.target
