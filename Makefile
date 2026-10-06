@@ -10,9 +10,12 @@
 IMAGE_PREFIX ?= fitiotlab/iot-lab
 TAG ?= $(shell git describe --tags --always --dirty)
 PLATFORMS ?= linux/arm/v7,linux/arm64
-# Deploy directories of the iot-lab-yocto a8 target (A8 kernels)
-A8_KERNEL_DIR ?=
-A8_KERNEL_MTD_RW_DIR ?=
+# iot-lab-yocto checkout with the A8 kernels built (make TARGET=a8
+# build-kernel build-kernel-mtd-rw): the A8 kernel and the A8 kernel with
+# writable NAND partitions. Needed by the armhf images only.
+IOTLAB_YOCTO_DIR ?=
+A8_KERNEL_DIR = $(IOTLAB_YOCTO_DIR)/build-a8/tmp/deploy/images/var-som-am35
+A8_KERNEL_MTD_RW_DIR = $(IOTLAB_YOCTO_DIR)/build-a8/tmp/deploy/images/var-som-am35-mtd-rw
 # buildx builder of the multi-platform builds: the docker driver of the
 # default builder can't build or push multi-platform images
 BUILDER ?= iot-lab-multiarch
@@ -22,8 +25,18 @@ TARGETS = base open-linux-base open-linux-iotlab
 image = $(IMAGE_PREFIX)-$(if $(filter base,$(1)),linux-base,$(1))
 
 BUILD = docker buildx build --build-arg BASE_VERSION=$(TAG) \
-	$(if $(A8_KERNEL_DIR),--build-context a8-kernel=$(A8_KERNEL_DIR)) \
-	$(if $(A8_KERNEL_MTD_RW_DIR),--build-context a8-kernel-mtd-rw=$(A8_KERNEL_MTD_RW_DIR))
+	$(if $(IOTLAB_YOCTO_DIR),--build-context a8-kernel=$(A8_KERNEL_DIR) \
+		--build-context a8-kernel-mtd-rw=$(A8_KERNEL_MTD_RW_DIR))
+
+# Both A8 kernels are required when IOTLAB_YOCTO_DIR is set
+ifneq ($(IOTLAB_YOCTO_DIR),)
+  ifeq ($(wildcard $(A8_KERNEL_DIR)/uImage),)
+    $(error $(A8_KERNEL_DIR)/uImage not found: iot-lab-yocto make TARGET=a8 build-kernel)
+  endif
+  ifeq ($(wildcard $(A8_KERNEL_MTD_RW_DIR)/uImage),)
+    $(error $(A8_KERNEL_MTD_RW_DIR)/uImage not found: iot-lab-yocto make TARGET=a8 build-kernel-mtd-rw)
+  endif
+endif
 
 .PHONY: builder $(foreach t,$(TARGETS),$(t)-armhf $(t)-arm64 push-$(t))
 

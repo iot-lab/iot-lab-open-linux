@@ -139,8 +139,10 @@ Rules:
   image (don't replace the init system, don't remove openssh-server).
 - don't install a network manager or reconfigure `eth0`: the root
   filesystem is on NFS, the network is configured by the kernel.
-- the node runs the kernel of its base image: kernel modules come with it,
-  don't install other kernels.
+- no kernel to provide or install: the nodes always boot the kernels
+  deployed by IoT-LAB on the site (from `iot-lab-open-linux-base`), a
+  kernel installed in the image is never booted. Its modules come with the
+  base image.
 - build `FROM` a recent `iot-lab-open-linux-base` tag: the infrastructure
   may refuse images based on old versions.
 
@@ -158,9 +160,8 @@ emulation (qemu user mode): register the qemu binfmt handlers first, e.g.
 `exec /bin/sh: exec format error`. The node tools are cross-compiled on the
 build machine.
 
-    $ make base-armhf A8_KERNEL_DIR=<iot-lab-yocto>/build-a8/tmp/deploy/images/var-som-am35 \
-          A8_KERNEL_MTD_RW_DIR=<iot-lab-yocto>/build-a8/tmp/deploy/images/var-som-am35-mtd-rw
-    $ make open-linux-iotlab-armhf A8_KERNEL_DIR=<...> A8_KERNEL_MTD_RW_DIR=<...>
+    $ make base-armhf IOTLAB_YOCTO_DIR=<iot-lab-yocto>
+    $ make open-linux-iotlab-armhf IOTLAB_YOCTO_DIR=<iot-lab-yocto>
     $ make open-linux-base-arm64
 
 `<target>-armhf` and `<target>-arm64` build one platform and load the image
@@ -174,6 +175,10 @@ Variables:
 
 * `TAG`: image tag, `git describe` by default
 * `IMAGE_PREFIX`: `fitiotlab/iot-lab` by default
-* `A8_KERNEL_DIR`, `A8_KERNEL_MTD_RW_DIR`: deploy directories of the
-  iot-lab-yocto `a8` kernels (`make TARGET=a8 build-kernel`,
-  `build-kernel-mtd-rw`). Without them the armhf images have no A8 kernel.
+* `IOTLAB_YOCTO_DIR`: iot-lab-yocto checkout with the A8 kernels built,
+  both required: the A8 kernel
+  (`build-a8/tmp/deploy/images/var-som-am35/uImage`,
+  `make TARGET=a8 build-kernel`) and the A8 kernel with writable NAND
+  partitions (`build-a8/tmp/deploy/images/var-som-am35-mtd-rw/uImage`,
+  `make TARGET=a8 build-kernel-mtd-rw`). Without it the armhf images have no
+  A8 kernel.
