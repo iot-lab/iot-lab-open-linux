@@ -327,6 +327,13 @@ RUN set -eu; \
         for target in rpi2 rpi3 rpi4; do \
             cp /tmp/rpi-uboot.scr /boot/iotlab/$target/boot.scr; \
         done; \
+        # device tree overlays applied by the second stage script (uEnv.txt):
+        # the PoE HAT fan on the Raspberry Pi 4, none on the 2 and 3
+        printf 'overlays=\n' > /boot/iotlab/rpi2/uEnv.txt; \
+        printf 'overlays=\n' > /boot/iotlab/rpi3/uEnv.txt; \
+        printf 'overlays=rpi-poe\n' > /boot/iotlab/rpi4/uEnv.txt; \
+        mkdir -p /boot/iotlab/rpi4/overlays; \
+        cp /usr/lib/modules/*-rpi-v7/dtb/overlays/rpi-poe.dtbo /boot/iotlab/rpi4/overlays/; \
         mkdir -p /boot/iotlab/a8; \
         if [ -e /tmp/a8-kernel/uImage ]; then \
             cp -L /tmp/a8-kernel/uImage /boot/iotlab/a8/uImage; \

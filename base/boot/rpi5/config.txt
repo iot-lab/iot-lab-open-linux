@@ -13,5 +13,8 @@ dtparam=uart0_console
 # Headless NFS-root gateway, no need for the onboard Bluetooth chip
 dtoverlay=disable-bt
 
+# PoE HAT fan (the Raspberry Pis are powered over Ethernet)
+dtoverlay=rpi-poe
+
 # Kernel file name in the TFTP directory (default: kernel_2712.img)
 kernel=Image
