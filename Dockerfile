@@ -318,12 +318,28 @@ RUN set -eu; \
     apt-get update; \
     case "$(dpkg --print-architecture)" in \
     armhf) \
-        # the v7 kernel covers the Raspberry Pi 2, 3 and 4 (the Raspberry Pi
-        # archive has no LPAE v7l kernel for trixie)
+        # Raspberry Pi 2 and 3: v7 kernel. Raspberry Pi 4: v7l kernel, the
+        # only 32-bit kernel with its Ethernet driver (genet), not in the
+        # trixie Raspberry Pi archive: taken from its bookworm suite, used
+        # for this package only (32-bit U-Boot of the SD cards)
         INITRD=No apt-get install -y --no-install-recommends linux-image-rpi-v7; \
         rpi_boot v7 rpi2 zImage 'bcm27*.dtb'; \
         rpi_boot v7 rpi3 zImage 'bcm27*.dtb'; \
-        rpi_boot v7 rpi4 zImage 'bcm27*.dtb'; \
+        printf '%s\n' \
+            "Types: deb" \
+            "URIs: ${RASPBERRYPI_ARCHIVE}" \
+            "Suites: bookworm" \
+            "Components: main" \
+            "Signed-By: /usr/share/keyrings/raspberrypi-archive-keyring.pgp" \
+            > /etc/apt/sources.list.d/raspberrypi-bookworm.sources; \
+        apt-get update; \
+        INITRD=No apt-get install -y --no-install-recommends linux-image-rpi-v7l; \
+        rm /etc/apt/sources.list.d/raspberrypi-bookworm.sources; \
+        mkdir -p /boot/iotlab/rpi4/overlays; \
+        cp /boot/vmlinuz-*-rpi-v7l /boot/iotlab/rpi4/zImage; \
+        # device trees of the bookworm kernel packages: /usr/lib/linux-image-<version>
+        cp /usr/lib/linux-image-*-rpi-v7l/bcm2711*.dtb /boot/iotlab/rpi4/; \
+        cp /usr/lib/linux-image-*-rpi-v7l/overlays/rpi-poe.dtbo /boot/iotlab/rpi4/overlays/; \
         for target in rpi2 rpi3 rpi4; do \
             cp /tmp/rpi-uboot.scr /boot/iotlab/$target/boot.scr; \
         done; \
@@ -332,8 +348,6 @@ RUN set -eu; \
         printf 'overlays=\n' > /boot/iotlab/rpi2/uEnv.txt; \
         printf 'overlays=\n' > /boot/iotlab/rpi3/uEnv.txt; \
         printf 'overlays=rpi-poe\n' > /boot/iotlab/rpi4/uEnv.txt; \
-        mkdir -p /boot/iotlab/rpi4/overlays; \
-        cp /usr/lib/modules/*-rpi-v7/dtb/overlays/rpi-poe.dtbo /boot/iotlab/rpi4/overlays/; \
         mkdir -p /boot/iotlab/a8; \
         if [ -e /tmp/a8-kernel/uImage ]; then \
             cp -L /tmp/a8-kernel/uImage /boot/iotlab/a8/uImage; \
@@ -356,6 +370,7 @@ RUN set -eu; \
     esac; \
     rm -rf /tmp/rpi-uboot.scr /tmp/rpi5-config.txt /tmp/a8-kernel /tmp/a8-kernel-mtd-rw \
         /boot/vmlinuz-* /boot/initrd.img-* /boot/System.map-* /boot/config-* \
+        /vmlinuz /vmlinuz.old /initrd.img /initrd.img.old \
         /var/lib/apt/lists/*
 
 # IoT-LAB node tools and gateway code (iotlab_flash, serial_redirection),

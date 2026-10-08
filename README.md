@@ -68,7 +68,7 @@ and open Linux nodes:
   | Type       | Files                                                               |
   |------------|---------------------------------------------------------------------|
   | `a8`       | `uImage`, `uImage-mtd-rw` (writable NAND), from iot-lab-yocto        |
-  | `rpi2/3/4` | `zImage` (`linux-image-rpi-v7`), `bcm27*.dtb`, `boot.scr` (second stage U-Boot script), `uEnv.txt` (device tree overlays it applies: `rpi-poe` on the rpi4, `overlays/rpi-poe.dtbo`) |
+  | `rpi2/3/4` | `zImage` (`linux-image-rpi-v7`; rpi4: `linux-image-rpi-v7l` of the bookworm Raspberry Pi archive, the only 32-bit kernel with the Pi 4 Ethernet driver), `bcm27*.dtb`, `boot.scr` (second stage U-Boot script), `uEnv.txt` (device tree overlays it applies: `rpi-poe` on the rpi4, `overlays/rpi-poe.dtbo`) |
   | `rpi5`     | `Image` (`linux-image-rpi-2712`), `bcm2712*.dtb`, `overlays/`, `config.txt` (`rpi-poe` overlay) |
 
 ## open-linux-base
