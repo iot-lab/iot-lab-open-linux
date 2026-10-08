@@ -260,6 +260,8 @@ RUN apt-get update && \
         iputils-ping \
         kmod \
         less \
+        # en_US.UTF-8, the locale ssh clients usually pass (LC_ALL, LANG)
+        locales \
         # runtime of the IoT-LAB node tools and of the gateway code
         avrdude \
         libftdi1-2 \
@@ -398,7 +400,14 @@ RUN systemctl enable iotlab-boot-setup.service iotlab-ssh-hostkeys.service \
     # empty machine-id: generated at each boot, unique per node
     : > /etc/machine-id && \
     : > /etc/fstab && \
-    rm -f /etc/ssh/ssh_host_*
+    rm -f /etc/ssh/ssh_host_* && \
+    sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen && \
+    locale-gen && \
+    # reboot, poweroff, halt and shutdown of systemd-sysv, which isn't
+    # installed: it would replace /sbin/init (overlay init script)
+    for cmd in reboot poweroff halt shutdown; do \
+        ln -s /usr/bin/systemctl /usr/sbin/$cmd; \
+    done
 
 # Version of the base image, inherited by the images built on it (open
 # Linux images of the users included): the site hosts boot the kernels of
