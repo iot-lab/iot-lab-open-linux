@@ -1,0 +1,5 @@
+# /sbin/init is the overlay init script of the image (iotlab-init), not the
+# systemd link of systemd-sysv
+Package: systemd-sysv
+Pin: release *
+Pin-Priority: -1

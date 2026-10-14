@@ -6,6 +6,10 @@
 #   iot-lab-open-linux-base    (open-linux-base)
 #   iot-lab-open-linux-iotlab  (open-linux-iotlab)
 #
+# Jetson Nano images (targets of jetson-nano/Dockerfile, linux/arm64 only):
+#   iot-lab-linux-base-jetson-nano   (jetson-nano-base)
+#   iot-lab-open-linux-jetson-nano   (jetson-nano-open-linux)
+#
 
 IMAGE_PREFIX ?= fitiotlab/iot-lab
 TAG ?= $(shell git describe --tags --always --dirty)
@@ -57,3 +61,19 @@ builder:
 $(addprefix push-,$(TARGETS)): push-%: builder
 	$(BUILD) --builder $(BUILDER) --target $* --platform $(PLATFORMS) \
 		-t $(call image,$*):$(TAG) --push .
+
+# Jetson Nano images: Ubuntu 18.04 (Jetson Linux R32), linux/arm64 only
+JETSON_TARGETS = jetson-nano-base jetson-nano-open-linux
+jetson_image = $(IMAGE_PREFIX)-$(if $(filter jetson-nano-base,$(1)),linux-base-jetson-nano,open-linux-jetson-nano)
+JETSON_BUILD = docker buildx build -f jetson-nano/Dockerfile --build-arg BASE_VERSION=$(TAG) \
+	--platform linux/arm64
+
+.PHONY: $(JETSON_TARGETS) $(addprefix push-,$(JETSON_TARGETS))
+
+# jetson-nano-base, jetson-nano-open-linux: build and load the image in the
+# local Docker daemon
+$(JETSON_TARGETS):
+	$(JETSON_BUILD) --target $@ -t $(call jetson_image,$@):$(TAG) --load .
+
+$(addprefix push-,$(JETSON_TARGETS)): push-%: builder
+	$(JETSON_BUILD) --builder $(BUILDER) --target $* -t $(call jetson_image,$*):$(TAG) --push .

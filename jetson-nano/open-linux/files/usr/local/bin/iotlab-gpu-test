@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""GPU smoke test of a Jetson board, without the CUDA toolkit.
+
+Uses the CUDA driver (libcuda.so.1 of nvidia-l4t-cuda) through ctypes: lists
+the GPU, then JIT-compiles a PTX vector addition, runs it on the GPU and
+checks the result. Python 3.6 (Ubuntu 18.04).
+"""
+
+import ctypes
+import sys
+from typing import List
+
+N = 1 << 20
+BLOCK = 256
+
+PTX = b"""
+.version 6.0
+.target sm_53
+.address_size 64
+
+.visible .entry add(.param .u64 a, .param .u64 b, .param .u64 c, .param .u32 n)
+{
+    .reg .pred p;
+    .reg .b32 r<5>;
+    .reg .b64 rd<11>;
+    .reg .f32 f<4>;
+
+    ld.param.u64 rd1, [a];
+    ld.param.u64 rd2, [b];
+    ld.param.u64 rd3, [c];
+    ld.param.u32 r1, [n];
+    mov.u32 r2, %ctaid.x;
+    mov.u32 r3, %ntid.x;
+    mov.u32 r4, %tid.x;
+    mad.lo.s32 r2, r2, r3, r4;
+    setp.ge.u32 p, r2, r1;
+    @p bra DONE;
+    cvta.to.global.u64 rd4, rd1;
+    cvta.to.global.u64 rd5, rd2;
+    cvta.to.global.u64 rd6, rd3;
+    mul.wide.u32 rd7, r2, 4;
+    add.s64 rd8, rd4, rd7;
+    add.s64 rd9, rd5, rd7;
+    add.s64 rd10, rd6, rd7;
+    ld.global.f32 f1, [rd8];
+    ld.global.f32 f2, [rd9];
+    add.f32 f3, f1, f2;
+    st.global.f32 [rd10], f3;
+DONE:
+    ret;
+}
+"""
+
+CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT = 16
+CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR = 75
+CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR = 76
+
+cuda = ctypes.CDLL("libcuda.so.1")
+cuda.cuMemAlloc_v2.argtypes = [ctypes.POINTER(ctypes.c_uint64), ctypes.c_size_t]
+cuda.cuMemcpyHtoD_v2.argtypes = [ctypes.c_uint64, ctypes.c_void_p, ctypes.c_size_t]
+cuda.cuMemcpyDtoH_v2.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_size_t]
+cuda.cuMemFree_v2.argtypes = [ctypes.c_uint64]
+cuda.cuLaunchKernel.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,
+    ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,
+    ctypes.c_uint, ctypes.c_void_p,
+    ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p,
+]
+
+
+def check(rc: int, call: str) -> None:
+    if rc != 0:
+        name = ctypes.c_char_p()
+        cuda.cuGetErrorName(rc, ctypes.byref(name))
+        sys.exit("{} failed: {} ({})".format(call, rc, (name.value or b"?").decode()))
+
+
+def attribute(dev: ctypes.c_int, attr: int) -> int:
+    value = ctypes.c_int()
+    check(cuda.cuDeviceGetAttribute(ctypes.byref(value), attr, dev), "cuDeviceGetAttribute")
+    return value.value
+
+
+def main() -> None:
+    check(cuda.cuInit(0), "cuInit")
+    version = ctypes.c_int()
+    check(cuda.cuDriverGetVersion(ctypes.byref(version)), "cuDriverGetVersion")
+    count = ctypes.c_int()
+    check(cuda.cuDeviceGetCount(ctypes.byref(count)), "cuDeviceGetCount")
+    print("CUDA driver {}.{}, {} device(s)".format(
+        version.value // 1000, version.value % 1000 // 10, count.value))
+    if count.value == 0:
+        sys.exit("No CUDA device")
+
+    dev = ctypes.c_int()
+    check(cuda.cuDeviceGet(ctypes.byref(dev), 0), "cuDeviceGet")
+    name = ctypes.create_string_buffer(256)
+    check(cuda.cuDeviceGetName(name, 256, dev), "cuDeviceGetName")
+    memory = ctypes.c_size_t()
+    check(cuda.cuDeviceTotalMem_v2(ctypes.byref(memory), dev), "cuDeviceTotalMem")
+    print("Device 0: {}, compute capability {}.{}, {} SM, {} MiB".format(
+        name.value.decode(),
+        attribute(dev, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR),
+        attribute(dev, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR),
+        attribute(dev, CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT),
+        memory.value // (1 << 20)))
+
+    ctx = ctypes.c_void_p()
+    check(cuda.cuCtxCreate_v2(ctypes.byref(ctx), 0, dev), "cuCtxCreate")
+    module = ctypes.c_void_p()
+    check(cuda.cuModuleLoadData(ctypes.byref(module), ctypes.c_char_p(PTX)), "cuModuleLoadData")
+    function = ctypes.c_void_p()
+    check(cuda.cuModuleGetFunction(ctypes.byref(function), module, b"add"), "cuModuleGetFunction")
+
+    size = N * ctypes.sizeof(ctypes.c_float)
+    host_a = (ctypes.c_float * N)(*[float(i) for i in range(N)])
+    host_b = (ctypes.c_float * N)(*[2.0 * i for i in range(N)])
+    host_c = (ctypes.c_float * N)()
+
+    buffers: List[ctypes.c_uint64] = []
+    for _ in range(3):
+        ptr = ctypes.c_uint64()
+        check(cuda.cuMemAlloc_v2(ctypes.byref(ptr), size), "cuMemAlloc")
+        buffers.append(ptr)
+    check(cuda.cuMemcpyHtoD_v2(buffers[0].value, host_a, size), "cuMemcpyHtoD")
+    check(cuda.cuMemcpyHtoD_v2(buffers[1].value, host_b, size), "cuMemcpyHtoD")
+
+    n = ctypes.c_uint32(N)
+    args = [buffers[0], buffers[1], buffers[2], n]
+    params = (ctypes.c_void_p * len(args))(
+        *[ctypes.cast(ctypes.byref(arg), ctypes.c_void_p) for arg in args])
+    grid = (N + BLOCK - 1) // BLOCK
+    check(cuda.cuLaunchKernel(function, grid, 1, 1, BLOCK, 1, 1, 0, None, params, None),
+          "cuLaunchKernel")
+    check(cuda.cuCtxSynchronize(), "cuCtxSynchronize")
+    check(cuda.cuMemcpyDtoH_v2(host_c, buffers[2].value, size), "cuMemcpyDtoH")
+
+    errors = sum(1 for i in range(N) if host_c[i] != 3.0 * i)
+    for ptr in buffers:
+        cuda.cuMemFree_v2(ptr.value)
+    cuda.cuCtxDestroy_v2(ctx)
+    if errors:
+        sys.exit("Vector addition on the GPU: {} wrong results out of {}".format(errors, N))
+    print("Vector addition on the GPU: {} elements OK".format(N))
+
+
+if __name__ == "__main__":
+    main()

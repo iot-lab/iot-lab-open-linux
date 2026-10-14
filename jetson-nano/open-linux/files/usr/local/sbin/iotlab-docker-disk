@@ -1,0 +1,33 @@
+#!/bin/sh
+# Docker storage of the node on its NBD disk (export "docker" of the server,
+# one file per node IP address): overlay2 needs a local filesystem, the NFS
+# root isn't one. The disk is formatted on first use.
+#
+#   iotlab-docker-disk start|stop
+set -eu
+
+SERVER=nfsserver
+DEVICE=/dev/nbd0
+MOUNTPOINT=/var/lib/docker
+
+case "${1:-}" in
+  start)
+    modprobe nbd
+    # -persist: reconnect if the server restarts, I/O waits meanwhile
+    nbd-client "$SERVER" "$DEVICE" -name docker -persist
+    if ! blkid "$DEVICE" > /dev/null 2>&1; then
+      echo "Formatting $DEVICE (empty disk)"
+      mkfs.ext4 -q -L docker "$DEVICE"
+    fi
+    mkdir -p "$MOUNTPOINT"
+    mount "$DEVICE" "$MOUNTPOINT"
+    ;;
+  stop)
+    umount "$MOUNTPOINT" || true
+    nbd-client -d "$DEVICE"
+    ;;
+  *)
+    echo "Usage: $0 start|stop" >&2
+    exit 1
+    ;;
+esac

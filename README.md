@@ -98,6 +98,52 @@ Not in the image compared to the Yocto open A8 image: wpantund and
 mosquitto-rsmb (not packaged in Debian), the python hkdf module (pure python,
 `pip install hkdf` if needed); `cbor` is replaced by `cbor2`.
 
+## Jetson Nano images
+
+The NVIDIA Jetson Nano (P3450) nodes boot Jetson Linux R32 (kernel 4.9),
+whose NVIDIA drivers are built for Ubuntu 18.04 only: their images are
+Ubuntu 18.04, not Debian, with their own Dockerfile
+(`jetson-nano/Dockerfile`, `linux/arm64`).
+
+| Target (jetson-nano/Dockerfile) | Image                                      |
+|---------------------------------|--------------------------------------------|
+| `jetson-nano-base`              | `fitiotlab/iot-lab-linux-base-jetson-nano` |
+| `jetson-nano-open-linux`        | `fitiotlab/iot-lab-open-linux-jetson-nano` |
+
+- `jetson-nano-base`: the netbooted node system of `base` (overlay init
+  `/sbin/init`, `iotlab-boot-setup`, ssh host keys at first boot), chrony
+  synchronized with `networkgateway` (chrony 3.2 has no `sourcedir`), and
+  Jetson Linux from the NVIDIA apt repository (`L4T_RELEASE`, `L4T_SOC`
+  build arguments, `r32.6` and `t210` by default): kernel, initrd,
+  firmware, drivers, CUDA driver, `tegrastats`. No desktop, multimedia or
+  camera stack. The kernel and the initrd are in `/boot/iotlab/jetson-nano`
+  (`Image`, `initrd`); the device tree is the one of the boot firmware of
+  the board (QSPI flash). The initrd of NVIDIA mounts the NFS root: the
+  `nfsroot=` options need `nolock` (no `rpc.statd` in the initrd), e.g.
+  `nfsroot=<server>:<path>,v3,tcp,nolock`.
+- `jetson-nano-open-linux`: `jetson-nano-base`, the user shared directory
+  and IPv6 setup of `open-linux-base` (`iotlab-open-node-setup`,
+  `/home/root`), Docker and the NVIDIA container runtime (`docker run
+  --runtime nvidia` gives the GPU and the CUDA driver to the container),
+  `iotlab-gpu-test` (runs a CUDA kernel through the CUDA driver). The node
+  tools and the open node services of `open-linux-base` (idle firmware,
+  serial redirection) are not in it.
+- Docker can't keep its storage on the NFS root (overlay2):
+  `iotlab-docker-disk.service` connects the NBD export `docker` of
+  `nfsserver` (one disk per node, chosen by the server from the node
+  address), formats it on first use and mounts it on `/var/lib/docker`
+  before `docker.service`.
+- The marker `/opt/nvidia/l4t-packages/.nv-l4t-disable-boot-fw-update-in-preinstall`
+  stays in the image: package updates on the nodes never flash their boot
+  firmware.
+- Redistribution: the NVIDIA packages are installed unmodified from the
+  NVIDIA repository (Jetson Linux license).
+
+    $ make jetson-nano-open-linux        # or jetson-nano-base, push-jetson-nano-open-linux
+
+The packages are installed under emulation (qemu user mode) on an x86
+host, as for the other images.
+
 ## Build your own image (users)
 
 A user image is a Dockerfile based on `fitiotlab/iot-lab-open-linux-base`,
