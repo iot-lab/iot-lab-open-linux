@@ -20,6 +20,10 @@
 
 bb=/bin/busybox
 systemd=/usr/lib/systemd/systemd
+modprobe=/usr/sbin/modprobe
+# Ubuntu 18.04 (Jetson images): no merged /usr
+[ -x $systemd ] || systemd=/lib/systemd/systemd
+[ -x $modprobe ] || modprobe=/sbin/modprobe
 # Arguments given by the kernel to init, passed on to systemd (split on
 # purpose when used, hence the SC2086 exceptions)
 init_args="$*"
@@ -65,7 +69,7 @@ overlay_size=${overlay_size:-25%}
 
 # overlayfs is a module on the Raspberry Pi kernels, built in on the A8
 # kernel (without module support): modprobe fails there, silently
-/usr/sbin/modprobe overlay 2>/dev/null
+$modprobe overlay 2>/dev/null
 
 $bb mount -t tmpfs -o mode=0755,size="$overlay_size" overlay-ram /overlay \
     || fallback "can't mount the overlay tmpfs"
