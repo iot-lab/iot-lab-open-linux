@@ -129,10 +129,28 @@ RUN chmod 644 /etc/apt/trusted.gpg.d/jetson-ota-public.asc && \
     rm -rf /var/lib/apt/lists/*
 
 # Kernel and initrd, gathered in /boot/iotlab/jetson-nano (copied to the
-# TFTP server, as the kernels of the base image). The device tree is the one
-# of the boot firmware of the board (QSPI flash), passed on by U-Boot.
+# TFTP server, as the kernels of the base image), with the U-Boot scripts
+# that load them (jetson-nano/boot): boot.scr.uimg, the first stage at the
+# root of the TFTP server (dhcp boot target of U-Boot), and boot.scr, the
+# second stage, with the CRC32 of this kernel and initrd. The device tree is
+# the one of the boot firmware of the board, passed on by U-Boot.
+COPY jetson-nano/boot/ /tmp/boot/
 RUN mkdir -p /boot/iotlab/jetson-nano && \
-    cp /boot/Image /boot/initrd /boot/iotlab/jetson-nano/
+    cp /boot/Image /boot/initrd /boot/iotlab/jetson-nano/ && \
+    crc32() { python3 -c 'import sys, zlib; print("{:08x}".format(zlib.crc32(open(sys.argv[1], "rb").read()) & 0xffffffff))' "$1"; } && \
+    sed -e "s/@KERNEL_CRC@/$(crc32 /boot/iotlab/jetson-nano/Image)/" \
+        -e "s/@INITRD_CRC@/$(crc32 /boot/iotlab/jetson-nano/initrd)/" \
+        /tmp/boot/boot.cmd.in > /tmp/boot/boot.cmd && \
+    ! grep -q @ /tmp/boot/boot.cmd && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends u-boot-tools && \
+    mkimage -A arm64 -O linux -T script -C none -n "IoT-LAB Jetson first stage" \
+        -d /tmp/boot/boot-dhcp.cmd /boot/iotlab/jetson-nano/boot.scr.uimg && \
+    mkimage -A arm64 -O linux -T script -C none -n "IoT-LAB Jetson second stage" \
+        -d /tmp/boot/boot.cmd /boot/iotlab/jetson-nano/boot.scr && \
+    apt-get purge -y u-boot-tools && \
+    apt-get autoremove -y && \
+    rm -rf /tmp/boot /var/lib/apt/lists/*
 
 # Boot and services configuration: overlay init and boot time setup of the
 # base image (base/files), Jetson specific files

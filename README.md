@@ -117,10 +117,15 @@ Ubuntu 18.04, not Debian, with their own Dockerfile
   build arguments, `r32.6` and `t210` by default): kernel, initrd,
   firmware, drivers, CUDA driver, `tegrastats`. No desktop, multimedia or
   camera stack. The kernel and the initrd are in `/boot/iotlab/jetson-nano`
-  (`Image`, `initrd`); the device tree is the one of the boot firmware of
-  the board (QSPI flash). The initrd of NVIDIA mounts the NFS root: the
-  `nfsroot=` options need `nolock` (no `rpc.statd` in the initrd), e.g.
-  `nfsroot=<server>:<path>,v3,tcp,nolock`.
+  (`Image`, `initrd`) with the U-Boot scripts that boot them
+  (`jetson-nano/boot`): `boot.scr.uimg`, the first stage at the root of the
+  TFTP server (dhcp boot target of U-Boot, the same for every node and
+  version), and `boot.scr`, the second stage in the TFTP directory of the
+  node, which loads the kernel and the initrd, checks them against their
+  CRC32 (computed at the build) and loads them again on a failure. The
+  device tree is the one of the boot firmware of the board. The initrd of
+  NVIDIA mounts the NFS root: the `nfsroot=` options need `nolock` (no
+  `rpc.statd` in the initrd).
 - `jetson-nano-open-linux`: `jetson-nano-base`, the user shared directory
   and IPv6 setup of `open-linux-base` (`iotlab-open-node-setup`,
   `/home/root`), Docker and the NVIDIA container runtime (`docker run

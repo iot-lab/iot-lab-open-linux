@@ -1,0 +1,45 @@
+# Second stage U-Boot script of the IoT-LAB Jetson nodes, <node
+# address>/boot.scr on the site TFTP server (boot files of the image
+# deployed for the node), run by the first stage boot.scr.uimg.
+#
+# The TFTP transfers of the U-Boot of the board sometimes lose packets: the
+# kernel and the initrd are checked against their CRC32, computed when the
+# image is built, and loaded again on a failure or a mismatch. Without
+# CRC32 verification in this U-Boot (crc32 -v), they are not checked. After
+# the last attempt, the board resets instead of stopping at the prompt.
+#
+# rootpath comes from the DHCP root-path option (NFS root of the node). No
+# device tree is loaded: the one of the boot firmware (fdt_addr). nolock:
+# the initrd mounts the NFS root without rpc.statd.
+
+setenv kernel_crc @KERNEL_CRC@
+setenv initrd_crc @INITRD_CRC@
+# crc32 -v of zero bytes: fails when this U-Boot can't verify
+setenv verify no
+if crc32 -v ${pxefile_addr_r} 0 00000000; then setenv verify yes; fi
+if test "${verify}" = "no"; then
+    echo "IoT-LAB: no crc32 -v in this U-Boot, kernel and initrd not checked"
+fi
+if test -z "${fdt_addr}"; then setenv fdt_addr ${fdtcontroladdr}; fi
+setenv bootargs "${cbootargs} root=/dev/nfs rw nfsroot=${rootpath},tcp,nolock ip=dhcp console=ttyS0,115200n8 fbcon=map:0 net.ifnames=0"
+
+for attempt in 1 2 3 4 5; do
+    setenv loaded no
+    if tftpboot ${ramdisk_addr_r} ${ipaddr}/initrd; then
+        setenv initrd_size ${filesize}
+        if test "${verify}" = "no" || crc32 -v ${ramdisk_addr_r} ${initrd_size} ${initrd_crc}; then
+            if tftpboot ${kernel_addr_r} ${ipaddr}/Image; then
+                if test "${verify}" = "no" || crc32 -v ${kernel_addr_r} ${filesize} ${kernel_crc}; then
+                    setenv loaded yes
+                fi
+            fi
+        fi
+    fi
+    if test "${loaded}" = "yes"; then
+        booti ${kernel_addr_r} ${ramdisk_addr_r}:${initrd_size} ${fdt_addr}
+    fi
+    echo "IoT-LAB: loading the kernel and initrd failed (attempt ${attempt})"
+done
+echo "IoT-LAB: boot failed, reset in 10 seconds"
+sleep 10
+reset
