@@ -423,9 +423,26 @@ LABEL org.iot-lab.linux-base.version="${BASE_VERSION}"
 #
 FROM base AS open-linux-base
 
+# Docker: its storage (/var/lib/docker) can't be on the NFS root (overlay2),
+# it is on the NBD disk of the node (iotlab-docker-disk.service, export
+# "docker" of the NFS server). Only on the node types with a Docker disk
+# (Raspberry Pi 4 and 5, /var/local/config/docker_disk), not on the A8: its
+# kernel has no cgroups, veth, bridge or NBD.
+# policy-rc.d: no service started by the package installations of the build
+RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && \
+    chmod 755 /usr/sbin/policy-rc.d && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        docker.io \
+        e2fsprogs \
+        nbd-client \
+        && \
+    rm -rf /var/lib/apt/lists/* && \
+    rm -f /usr/sbin/policy-rc.d
+
 COPY open-linux-base/files/ /
 RUN systemctl enable iotlab-open-node-setup.service iotlab-flash-idle.service \
-        iotlab-serial-redirection.service && \
+        iotlab-serial-redirection.service iotlab-docker-disk.service && \
     # paths of the Yocto open images (/home/root/.ssh, /home/root/shared),
     # used by the experiment setup of the site hosts
     ln -s /root /home/root

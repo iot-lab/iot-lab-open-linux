@@ -1,6 +1,9 @@
 [Unit]
 Description=Docker storage on the NBD disk of the node
-# nfsserver (NBD server) is set by iotlab-boot-setup
+# Only the node types with a Docker disk (conf/docker_disk of the node,
+# iot-lab-install): not the A8 nodes, their kernel can't run Docker
+ConditionPathExists=/var/local/config/docker_disk
+# nfsserver (NBD server) and /var/local/config are set by iotlab-boot-setup
 Requires=iotlab-boot-setup.service
 After=iotlab-boot-setup.service
 Before=docker.service containerd.service

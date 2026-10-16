@@ -52,6 +52,8 @@ RUN apt-get update && \
         chrony \
         curl \
         dbus \
+        # link diagnostics (speed, duplex, CRC counters of eth0)
+        ethtool \
         file \
         iproute2 \
         iputils-ping \
@@ -81,7 +83,9 @@ RUN apt-get update && \
 # installation scripts: no Jetson here, and the nodes never flash their
 # boot firmware from the image (kept for the package updates on the
 # nodes). Left out: boot firmware (nvidia-l4t-bootloader, the QSPI flash
-# images), desktop, multimedia and camera stacks, first boot setup
+# images), kernel headers (nvidia-l4t-kernel-headers: building kernel
+# modules on the node, and its zstd archive fails to unpack under emulation
+# in the build), desktop, multimedia and camera stacks, first boot setup
 # (oem-config).
 ADD --checksum=sha256:576f852981855e5c6cfb9b625ffb51b984ca451f1181b2e70435b005034fad55 \
     https://repo.download.nvidia.com/jetson/jetson-ota-public.asc \
@@ -107,7 +111,6 @@ RUN chmod 644 /etc/apt/trusted.gpg.d/jetson-ota-public.asc && \
         nvidia-l4t-jetson-io \
         nvidia-l4t-kernel \
         nvidia-l4t-kernel-dtbs \
-        nvidia-l4t-kernel-headers \
         nvidia-l4t-libvulkan \
         nvidia-l4t-tools \
         nvidia-l4t-wayland \
@@ -213,12 +216,29 @@ RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && \
     rm -rf /var/lib/apt/lists/* && \
     rm -f /usr/sbin/policy-rc.d
 
+# Open node setup, Docker disk and persistent journal of the open Linux
+# images (open-linux-base)
 COPY open-linux-base/files/usr/sbin/iotlab-open-node-setup /usr/sbin/iotlab-open-node-setup
+COPY open-linux-base/files/usr/local/sbin/ /usr/local/sbin/
 COPY open-linux-base/files/etc/systemd/system/iotlab-open-node-setup.service \
-    /etc/systemd/system/iotlab-open-node-setup.service
+    open-linux-base/files/etc/systemd/system/iotlab-docker-disk.service \
+    /etc/systemd/system/
+COPY open-linux-base/files/etc/systemd/system/docker.service.d/ \
+    /etc/systemd/system/docker.service.d/
+COPY open-linux-base/files/etc/systemd/system/docker.socket.d/ \
+    /etc/systemd/system/docker.socket.d/
+COPY open-linux-base/files/etc/systemd/system/containerd.service.d/ \
+    /etc/systemd/system/containerd.service.d/
+COPY open-linux-base/files/etc/systemd/journald.conf.d/ /etc/systemd/journald.conf.d/
 COPY open-linux-base/files/etc/profile.d/ /etc/profile.d/
 COPY jetson-nano/open-linux/files/ /
 RUN systemctl enable iotlab-open-node-setup.service iotlab-docker-disk.service && \
     # paths of the Yocto open images (/home/root/.ssh, /home/root/shared),
     # used by the experiment setup of the site hosts
-    ln -s /root /home/root
+    ln -s /root /home/root && \
+    # The kernel, initrd and drivers of the node come from the TFTP server
+    # (boot files of the image) and must match the NVIDIA libraries of the
+    # image: an upgrade of the NVIDIA packages by a user (apt upgrade) would
+    # break the GPU until the end of the experiment
+    apt-mark hold $(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'nvidia-l4t-*' \
+        | awk '$1 == "ii" { print $2 }')

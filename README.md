@@ -86,6 +86,19 @@ of the open Linux images, official and of the users:
 - `/home/root` is a link to `/root`: the experiment setup of the site hosts
   (`start_stop_experiment`) writes the ssh keys of the user in
   `/home/root/.ssh` and mounts `/home/root/shared`, as with the Yocto images.
+- Docker (`docker.io`), on the node types with a Docker disk only
+  (Raspberry Pi 4 and 5 nodes without gateway, marker
+  `/var/local/config/docker_disk` of the node configuration): it can't keep
+  its storage on the NFS root (overlay2), `iotlab-docker-disk.service`
+  connects the NBD export `docker` of `nfsserver` (one disk per node and
+  experiment, chosen by the server from the node address), formats it on
+  first use and mounts it on `/var/lib/docker` before `docker.service`.
+  Docker, containerd and the Docker socket don't start without the marker
+  (the A8 kernel has no cgroups, veth, bridge or NBD).
+- Persistent journal (`/var/log/journal`, 64 MB at most, `open-node.conf`
+  of `journald.conf.d`): it is on the root filesystem of the experiment,
+  copied to the log directory of the experiment of the user at its end
+  (`journalctl -D <directory>` to read it).
 
 ## open-linux-iotlab
 
@@ -128,16 +141,15 @@ Ubuntu 18.04, not Debian, with their own Dockerfile
   `rpc.statd` in the initrd).
 - `jetson-nano-open-linux`: `jetson-nano-base`, the user shared directory
   and IPv6 setup of `open-linux-base` (`iotlab-open-node-setup`,
-  `/home/root`), Docker and the NVIDIA container runtime (`docker run
-  --runtime nvidia` gives the GPU and the CUDA driver to the container),
-  `iotlab-gpu-test` (runs a CUDA kernel through the CUDA driver). The node
-  tools and the open node services of `open-linux-base` (idle firmware,
-  serial redirection) are not in it.
-- Docker can't keep its storage on the NFS root (overlay2):
-  `iotlab-docker-disk.service` connects the NBD export `docker` of
-  `nfsserver` (one disk per node, chosen by the server from the node
-  address), formats it on first use and mounts it on `/var/lib/docker`
-  before `docker.service`.
+  `/home/root`), its Docker disk and persistent journal, Docker and the
+  NVIDIA container runtime (`docker run --runtime nvidia` gives the GPU and
+  the CUDA driver to the container), `iotlab-gpu-test` (runs a CUDA kernel
+  through the CUDA driver). The node tools and the open node services of
+  `open-linux-base` (idle firmware, serial redirection) are not in it.
+- The NVIDIA packages (`nvidia-l4t-*`) are held (`apt-mark hold`): the
+  kernel, the initrd and the drivers come from the boot files of the image
+  and must match its NVIDIA libraries, `apt upgrade` on a node leaves them
+  alone. The users install the other packages with apt as usual.
 - The marker `/opt/nvidia/l4t-packages/.nv-l4t-disable-boot-fw-update-in-preinstall`
   stays in the image: package updates on the nodes never flash their boot
   firmware.
