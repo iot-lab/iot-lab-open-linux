@@ -158,7 +158,7 @@ RUN mkdir -p /boot/iotlab/jetson-nano && \
 # Boot and services configuration: overlay init and boot time setup of the
 # base image (base/files), Jetson specific files
 COPY base/files/usr/sbin/init /sbin/init
-COPY base/files/usr/sbin/iotlab-boot-setup /usr/sbin/iotlab-boot-setup
+COPY base/files/usr/sbin/iotlab-boot-setup base/files/usr/sbin/iotlab-dhcp-dns /usr/sbin/
 COPY base/files/etc/systemd/system/ /etc/systemd/system/
 COPY base/files/etc/systemd/journald.conf.d/ /etc/systemd/journald.conf.d/
 COPY jetson-nano/base/files/ /

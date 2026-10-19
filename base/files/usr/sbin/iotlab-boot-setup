@@ -2,8 +2,10 @@
 #
 # Boot time setup of the IoT-LAB netbooted nodes (gateways and open Linux
 # nodes), run by iotlab-boot-setup.service. The network is already
-# configured by the kernel (ip=dhcp, NFS root):
-# - name resolution from the DHCP configuration of the kernel
+# configured by the kernel (ip=dhcp, NFS root), or by the initrd (Jetson
+# Orin: Ethernet driver as a module):
+# - name resolution from the DHCP configuration of the kernel, or from a
+#   DHCP request that configures nothing (iotlab-dhcp-dns)
 # - nfsserver and networkgateway host names (NFS server and default router)
 # - time synchronization with the default router (chrony)
 # - node configuration directory (/var/local/config), mounted from
@@ -28,8 +30,18 @@ if [ -z "$nfs_server" ] || [ -z "$ip_addr" ]; then
     exit 1
 fi
 
-# The kernel writes the DNS servers it got from DHCP in /proc/net/pnp
-ln -sf /proc/net/pnp /etc/resolv.conf
+# The kernel writes the DNS servers it got from DHCP in /proc/net/pnp. Empty
+# when the initrd configured the network: the DHCP server is asked again,
+# the answer only gives the DNS servers (iotlab-dhcp-dns)
+if grep -q '^nameserver' /proc/net/pnp 2>/dev/null; then
+    ln -sf /proc/net/pnp /etc/resolv.conf
+else
+    if ! busybox udhcpc -i "$IFACE" -f -q -n -t 3 -T 2 \
+            -s /usr/sbin/iotlab-dhcp-dns > /dev/null 2>&1; then
+        echo "iotlab-boot-setup: no DNS servers (DHCP request failed)" >&2
+    fi
+    ln -sf /run/iotlab/resolv.conf /etc/resolv.conf
+fi
 
 sed -i -e '/[[:space:]]nfsserver$/d' -e '/[[:space:]]networkgateway$/d' /etc/hosts
 echo "$nfs_server nfsserver" >> /etc/hosts

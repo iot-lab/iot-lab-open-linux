@@ -161,6 +161,50 @@ Ubuntu 18.04, not Debian, with their own Dockerfile
 The packages are installed under emulation (qemu user mode) on an x86
 host, as for the other images.
 
+## Jetson Orin images
+
+The NVIDIA Jetson Orin nodes (Orin Nano, Orin NX, AGX Orin: Tegra T234)
+boot Jetson Linux R36 (JetPack 6, kernel 5.15), built for Ubuntu 22.04:
+`jetson-orin/Dockerfile`, `linux/arm64`.
+
+| Target (jetson-orin/Dockerfile) | Image                                      |
+|---------------------------------|--------------------------------------------|
+| `jetson-orin-base`              | `fitiotlab/iot-lab-linux-base-jetson-orin` |
+| `jetson-orin-open-linux`        | `fitiotlab/iot-lab-open-linux-jetson-orin` |
+
+- `jetson-orin-base`: the netbooted node system of `base` (overlay init,
+  `iotlab-boot-setup`, ssh host keys at first boot), chrony (`sourcedir
+  /run/chrony-dhcp`), and Jetson Linux from the NVIDIA apt repository
+  (`L4T_RELEASE`, `L4T_SOC` build arguments, `r36.4` and `t234` by
+  default): kernel and its out of tree modules (Ethernet, display, GPU),
+  initrd, firmware, drivers, CUDA driver, `tegrastats`, `nvpmodel`. The
+  initrd of the package has the Realtek Ethernet drivers only:
+  `nv-update-initrd` adds the modules of the image (`nvethernet` of the
+  AGX Orin). No desktop, multimedia or camera stack.
+- Network boot through the UEFI firmware of the board, in
+  `/boot/iotlab/jetson-orin`: `grubaa64.efi`, a GRUB built from the
+  Ubuntu modules with an embedded first stage (`jetson-orin/boot/grub-early.cfg`),
+  loaded by the UEFI PXE client (DHCP filename `<node address>/grubaa64.efi`);
+  `grub.cfg`, the second stage, which loads `Image` and `initrd` from the
+  TFTP directory of the node and boots the kernel through its EFI stub,
+  with the device tree of the firmware (the board must be flashed with the
+  release of the image). The NFS root is the DHCP `root-path` option, read
+  by GRUB; the NVIDIA initrd loads the Ethernet driver, runs dhclient on
+  `eth0` and mounts it (`nolock`).
+- The kernel doesn't configure the network (the Ethernet drivers are
+  modules): `/proc/net/pnp` has no DNS servers, `iotlab-boot-setup` gets
+  them from a DHCP request that configures nothing (busybox udhcpc,
+  `iotlab-dhcp-dns`).
+- Console only (`multi-user.target`, no weston), and no first boot setup
+  of a flashed Jetson (`nvfb`, `nvfb-early`): every root filesystem of a
+  node is new, the image is set up when it is built.
+- `jetson-orin-open-linux`: as `jetson-nano-open-linux` (open node setup,
+  Docker disk, persistent journal, NVIDIA packages held,
+  `iotlab-gpu-test`), with the NVIDIA container toolkit
+  (`nvidia-ctk runtime configure`: `docker run --runtime nvidia`).
+
+    $ make jetson-orin-open-linux        # or jetson-orin-base, push-jetson-orin-open-linux
+
 ## Build your own image (users)
 
 A user image is a Dockerfile based on `fitiotlab/iot-lab-open-linux-base`,

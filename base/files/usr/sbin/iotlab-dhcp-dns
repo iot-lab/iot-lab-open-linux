@@ -1,0 +1,24 @@
+#!/bin/sh
+#
+# udhcpc script of iotlab-boot-setup: writes the DNS servers and domain of
+# the DHCP answer in /run/iotlab/resolv.conf, and nothing else. The
+# interface is never configured: it carries the NFS root, configured before
+# (by the initrd).
+
+RESOLV_CONF=/run/iotlab/resolv.conf
+# dns and domain: environment of udhcpc
+# shellcheck disable=SC2154
+
+case "$1" in
+    bound|renew)
+        mkdir -p "${RESOLV_CONF%/*}"
+        {
+            [ -n "$domain" ] && echo "search $domain"
+            for server in $dns; do
+                echo "nameserver $server"
+            done
+        } > "$RESOLV_CONF.tmp"
+        mv "$RESOLV_CONF.tmp" "$RESOLV_CONF"
+        ;;
+esac
+exit 0

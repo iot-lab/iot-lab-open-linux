@@ -10,6 +10,10 @@
 #   iot-lab-linux-base-jetson-nano   (jetson-nano-base)
 #   iot-lab-open-linux-jetson-nano   (jetson-nano-open-linux)
 #
+# Jetson Orin images (targets of jetson-orin/Dockerfile, linux/arm64 only):
+#   iot-lab-linux-base-jetson-orin   (jetson-orin-base)
+#   iot-lab-open-linux-jetson-orin   (jetson-orin-open-linux)
+#
 
 IMAGE_PREFIX ?= fitiotlab/iot-lab
 TAG ?= $(shell git describe --tags --always --dirty)
@@ -77,3 +81,19 @@ $(JETSON_TARGETS):
 
 $(addprefix push-,$(JETSON_TARGETS)): push-%: builder
 	$(JETSON_BUILD) --builder $(BUILDER) --target $* -t $(call jetson_image,$*):$(TAG) --push .
+
+# Jetson Orin images: Ubuntu 22.04 (Jetson Linux R36), linux/arm64 only
+ORIN_TARGETS = jetson-orin-base jetson-orin-open-linux
+orin_image = $(IMAGE_PREFIX)-$(if $(filter jetson-orin-base,$(1)),linux-base-jetson-orin,open-linux-jetson-orin)
+ORIN_BUILD = docker buildx build -f jetson-orin/Dockerfile --build-arg BASE_VERSION=$(TAG) \
+	--platform linux/arm64
+
+.PHONY: $(ORIN_TARGETS) $(addprefix push-,$(ORIN_TARGETS))
+
+# jetson-orin-base, jetson-orin-open-linux: build and load the image in the
+# local Docker daemon
+$(ORIN_TARGETS):
+	$(ORIN_BUILD) --target $@ -t $(call orin_image,$@):$(TAG) --load .
+
+$(addprefix push-,$(ORIN_TARGETS)): push-%: builder
+	$(ORIN_BUILD) --builder $(BUILDER) --target $* -t $(call orin_image,$*):$(TAG) --push .
