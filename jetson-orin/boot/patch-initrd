@@ -1,0 +1,41 @@
+#!/bin/sh
+# The $eth and ${eth} below are variables of the NVIDIA script, not ours
+# shellcheck disable=SC2016
+#
+# Patch the init script of the NVIDIA initrd (NFS root branch): wait for
+# the network interface of ip= before configuring it.
+#
+# The initrd loads the Ethernet drivers and waits 5 seconds for the
+# interface. On the Orin carrier boards the Realtek NIC is behind the last
+# PCIe controller to probe, after the others time out on their empty links
+# (about 2 seconds each): the interface appears too late, the initrd fails
+# ("ifconfig fail") and drops to a shell. Up to 30 seconds here.
+#
+#   patch-initrd <initrd (gzip cpio)>
+set -eu
+
+initrd=$1
+anchor='echo "Ethernet interfaces: $eth";'
+work=$(mktemp -d)
+cd "$work"
+gunzip -c "$initrd" | cpio -id --quiet
+
+# The NVIDIA script must still have the line the wait goes after
+grep -qF "$anchor" init
+
+sed -i '/echo "Ethernet interfaces: \$eth";/r /dev/stdin' init <<'EOF'
+	# IoT-LAB (patch-initrd): wait for the interface, the Ethernet NIC may
+	# be behind a PCIe controller probed after the others time out
+	count=0;
+	while [ ! -e "/sys/class/net/${eth}" ] && [ ${count} -lt 150 ]; do
+		sleep 0.2;
+		count=`expr $count + 1`;
+	done
+	echo "IoT-LAB: ${eth} present after ${count} x 0.2s" > /dev/kmsg;
+EOF
+grep -qF 'IoT-LAB: ${eth} present after' init
+bash -n init
+
+find . | cpio -H newc -o --quiet | gzip -9 -n > "$initrd"
+cd /
+rm -rf "$work"

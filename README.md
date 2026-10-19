@@ -191,6 +191,11 @@ boot Jetson Linux R36 (JetPack 6, kernel 5.15), built for Ubuntu 22.04:
   release of the image). The NFS root is the DHCP `root-path` option, read
   by GRUB; the NVIDIA initrd loads the Ethernet driver, runs dhclient on
   `eth0` and mounts it (`nolock`).
+- The initrd waits for the network interface before configuring it, up to
+  30 seconds (`jetson-orin/boot/patch-initrd`, applied to NVIDIA's init
+  script at the build): on the Orin carrier boards the Realtek NIC is
+  behind the last PCIe controller to probe, after the empty ones time out,
+  later than the 5 seconds NVIDIA's initrd waits.
 - The kernel doesn't configure the network (the Ethernet drivers are
   modules): `/proc/net/pnp` has no DNS servers, `iotlab-boot-setup` gets
   them from a DHCP request that configures nothing (busybox udhcpc,

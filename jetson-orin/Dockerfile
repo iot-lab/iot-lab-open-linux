@@ -152,6 +152,10 @@ RUN chmod 644 /etc/apt/trusted.gpg.d/jetson-ota-public.asc && \
 # stage, which loads the kernel and the initrd.
 COPY jetson-orin/boot/ /tmp/boot/
 RUN mkdir -p /boot/iotlab/jetson-orin && \
+    # NFS root branch of the NVIDIA initrd: wait for the network interface
+    # (jetson-orin/boot/patch-initrd), patched in /boot/initrd so that an
+    # nv-update-initrd on the node keeps it
+    /tmp/boot/patch-initrd /boot/initrd && \
     cp /boot/Image /boot/initrd /tmp/boot/grub.cfg /boot/iotlab/jetson-orin/ && \
     apt-get update && \
     apt-get install -y --no-install-recommends grub-efi-arm64-bin && \
