@@ -2,8 +2,15 @@
 # The $eth and ${eth} below are variables of the NVIDIA script, not ours
 # shellcheck disable=SC2016
 #
-# Patch the init script of the NVIDIA initrd (NFS root branch): wait for
-# the network interface of ip= before configuring it.
+# Patch the init script of the NVIDIA initrd:
+# - NFS root branch: wait for the network interface of ip= before
+#   configuring it (below)
+# - restrictions of the experiments (grub.cfg: efi=noruntime
+#   iotlab.restricted=1): without the firmware runtime services there is
+#   no efivarfs, skip the overlayfs check of NVIDIA (its own overlay
+#   feature, not used) instead of failing; disable kexec before starting
+#   the root filesystem, root can't enable it again (another kernel or
+#   command line would lift the restrictions)
 #
 # The initrd loads the Ethernet drivers and waits 5 seconds for the
 # interface. On the Orin carrier boards the Realtek NIC is behind the last
@@ -34,6 +41,16 @@ sed -i '/echo "Ethernet interfaces: \$eth";/r /dev/stdin' init <<'EOF'
 	echo "IoT-LAB: ${eth} present after ${count} x 0.2s" > /dev/kmsg;
 EOF
 grep -qF 'IoT-LAB: ${eth} present after' init
+
+grep -qx 'overlayfs_check' init
+sed -i 's/^overlayfs_check$/if grep -qw "efi=noruntime" \/proc\/cmdline; then overlayfs_enabled=0; else overlayfs_check; fi # IoT-LAB (patch-initrd)/' init
+grep -qF 'then overlayfs_enabled=0; else overlayfs_check; fi' init
+
+grep -qF 'echo "Switching from initrd to actual rootfs" > /dev/kmsg;' init
+sed -i '/^echo "Switching from initrd to actual rootfs" > \/dev\/kmsg;$/i\
+# IoT-LAB (patch-initrd): no kexec in the experiments\
+if grep -qw "iotlab.restricted=1" /proc/cmdline; then echo 1 > /proc/sys/kernel/kexec_load_disabled; echo "IoT-LAB: restricted (no EFI runtime services, no kexec)" > /dev/kmsg; fi' init
+grep -qF 'echo 1 > /proc/sys/kernel/kexec_load_disabled' init
 bash -n init
 
 find . | cpio -H newc -o --quiet | gzip -9 -n > "$initrd"

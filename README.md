@@ -196,6 +196,14 @@ boot Jetson Linux R36 (JetPack 6, kernel 5.15), built for Ubuntu 22.04:
   script at the build): on the Orin carrier boards the Realtek NIC is
   behind the last PCIe controller to probe, after the empty ones time out,
   later than the 5 seconds NVIDIA's initrd waits.
+- Restrictions of the experiments (users are root on the node): no
+  firmware runtime services (`efi=noruntime`: the boot order, the firmware
+  variables and firmware updates can't be changed from Linux) and no kexec
+  (set by the initrd, root can't enable it again). `grub.cfg` adds them
+  unless the TFTP server has `iotlab-state/<node address>.cfg`, written by
+  the experiment scripts of the site for the idle root filesystem (the
+  administrators keep `efibootmgr` there). Not a full lockdown: NVIDIA's
+  kernel has no lockdown, unsigned modules and `/dev/mem` stay possible.
 - The kernel doesn't configure the network (the Ethernet drivers are
   modules): `/proc/net/pnp` has no DNS servers, `iotlab-boot-setup` gets
   them from a DHCP request that configures nothing (busybox udhcpc,
