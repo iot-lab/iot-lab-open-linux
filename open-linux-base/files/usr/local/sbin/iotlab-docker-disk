@@ -1,7 +1,10 @@
 #!/bin/sh
 # Docker storage of the node on its NBD disk (export "docker" of the server,
 # one file per node IP address): overlay2 needs a local filesystem, the NFS
-# root isn't one. The disk is formatted on first use.
+# root isn't one. The disk is formatted on first use. It holds the storage
+# of containerd too (iotlab-containerd/ of the disk on /var/lib/containerd): its
+# image store (Docker 29 and later, containerd snapshotter) uses overlayfs
+# as well.
 #
 #   iotlab-docker-disk start|stop
 set -eu
@@ -9,6 +12,7 @@ set -eu
 SERVER=nfsserver
 DEVICE=/dev/nbd0
 MOUNTPOINT=/var/lib/docker
+CONTAINERD=/var/lib/containerd
 
 case "${1:-}" in
   start)
@@ -21,8 +25,11 @@ case "${1:-}" in
     fi
     mkdir -p "$MOUNTPOINT"
     mount "$DEVICE" "$MOUNTPOINT"
+    mkdir -p "$MOUNTPOINT/iotlab-containerd" "$CONTAINERD"
+    mount --bind "$MOUNTPOINT/iotlab-containerd" "$CONTAINERD"
     ;;
   stop)
+    umount "$CONTAINERD" || true
     umount "$MOUNTPOINT" || true
     nbd-client -d "$DEVICE"
     ;;
