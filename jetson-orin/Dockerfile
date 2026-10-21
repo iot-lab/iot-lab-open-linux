@@ -235,6 +235,13 @@ RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && \
         nvidia-container-toolkit \
         && \
     nvidia-ctk runtime configure --runtime=docker && \
+    # iptables of Ubuntu 22.04 defaults to its nf_tables back end, which
+    # needs nft_compat for the xtables matches of Docker (addrtype): the
+    # NVIDIA kernel has no nft_compat, dockerd fails to create its NAT
+    # rules. The legacy back end only needs ip_tables, iptable_nat,
+    # xt_addrtype... modules of the kernel.
+    update-alternatives --set iptables /usr/sbin/iptables-legacy && \
+    update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy && \
     rm -rf /var/lib/apt/lists/* && \
     rm -f /usr/sbin/policy-rc.d
 
