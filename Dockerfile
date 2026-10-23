@@ -47,7 +47,8 @@ ARG OPENOCD_LEGACY_REV=7c88e76a76588fa0e3ab645adfc46e8baff6a3e4
 # (0x1025 nRF52840-DK, 0x1069 nRF54L15-DK)
 ARG LIBJAYLINK_REV=0.5.0
 ARG OML_REV=f3bffca8ca721678bcb61a716765ae4f4cae3fd7
-ARG CONTROL_NODE_SERIAL_REV=3eee15a5d48d3e1536e42bd074ad351de6a5334d
+ARG CONTROL_NODE_SERIAL_REV=153d78d81fa1257800a4452f91441c38a52c3b97
+ARG FLUENT_BIT_REV=v5.1.3
 ARG FTDI_UTILS_REV=1.1.0
 ARG EDBG_REV=80c50d03aac831f87f513a5d5455df1286bcb540
 ARG YKUSH_REV=30d490423782a1d5379d1691a2539fad6ff6046d
@@ -86,9 +87,11 @@ RUN . /etc/cross.env && \
     apt-get install -y --no-install-recommends \
         autoconf \
         automake \
+        bison \
         build-essential \
         ca-certificates \
         cmake \
+        flex \
         git \
         gnulib \
         libtool \
@@ -105,6 +108,7 @@ RUN . /etc/cross.env && \
         libjpeg-dev:$DEB_HOST_ARCH \
         libpopt-dev:$DEB_HOST_ARCH \
         libsqlite3-dev:$DEB_HOST_ARCH \
+        libssl-dev:$DEB_HOST_ARCH \
         libudev-dev:$DEB_HOST_ARCH \
         libusb-1.0-0-dev:$DEB_HOST_ARCH \
         libxml2-dev:$DEB_HOST_ARCH \
@@ -156,12 +160,9 @@ RUN . /etc/cross.env && \
 
 # Built against the oml2 of /out, oml2-scaffold (ruby script) generates its
 # OML header. Its Makefile appends to CFLAGS and LDFLAGS: given in the
-# environment. The patch (same as iot-lab-yocto) fixes the printf format of
-# 64-bit time_t on 32-bit targets (armhf), an error with -Werror.
-COPY patches/control_node_serial/ /src/patches/control_node_serial/
+# environment.
 RUN . /etc/cross.env && \
     git_checkout https://github.com/iot-lab/control_node_serial.git ${CONTROL_NODE_SERIAL_REV} control_node_serial && \
-    git -C control_node_serial apply /src/patches/control_node_serial/*.patch && \
     PATH="/out/usr/local/bin:$PATH" \
     CFLAGS="$CFLAGS -I/out/usr/local/include" \
     LDFLAGS="-L/out/usr/local/lib -Wl,-rpath-link,/out/usr/local/lib" \
@@ -200,6 +201,24 @@ RUN . /etc/cross.env && \
         -DCMAKE_LIBRARY_ARCHITECTURE="$HOST" $CMAKE_CROSS && \
     make -C mjpg-streamer/build -j"$(nproc)" && \
     make -C mjpg-streamer/build DESTDIR=/out install
+
+# Fluent Bit, streaming of the measures: /usr/local/bin/fluent-bit, plugins
+# not used by the gateway disabled (no LuaJIT, WASM, Kafka, jemalloc, YAML)
+RUN . /etc/cross.env && \
+    git_checkout https://github.com/fluent/fluent-bit.git ${FLUENT_BIT_REV} fluent-bit && \
+    cmake -S fluent-bit -B fluent-bit/build \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \
+        -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+        -DCMAKE_LIBRARY_ARCHITECTURE="$HOST" $CMAKE_CROSS \
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+        -DFLB_RELEASE=On -DFLB_EXAMPLES=Off -DFLB_SHARED_LIB=Off \
+        -DFLB_LUAJIT=Off -DFLB_WASM=Off -DFLB_JEMALLOC=Off \
+        -DFLB_CONFIG_YAML=Off -DFLB_KAFKA=Off -DFLB_IN_KAFKA=Off -DFLB_OUT_KAFKA=Off \
+        -DFLB_IN_SYSTEMD=Off -DFLB_OUT_PGSQL=Off \
+        -DFLB_PREFER_SYSTEM_LIBS=Off && \
+    make -C fluent-bit/build -j"$(nproc)" && \
+    install -D -m 755 -s --strip-program="$HOST-strip" \
+        fluent-bit/build/bin/fluent-bit /out/usr/local/bin/fluent-bit
 
 RUN git_checkout https://github.com/JelmerT/cc2538-bsl.git ${CC2538_BSL_REV} cc2538-bsl && \
     install -D -m 755 cc2538-bsl/cc2538-bsl.py /out/usr/bin/cc2538-bsl.py
@@ -279,11 +298,13 @@ RUN apt-get update && \
         libjpeg62-turbo \
         libpopt0 \
         libsqlite3-0 \
+        libssl3t64 \
         libudev1 \
         libusb-1.0-0 \
         libxml2 \
         python3-bottle \
         python3-intelhex \
+        python3-libgpiod \
         python3-paste \
         python3-pyelftools \
         python3-serial \
