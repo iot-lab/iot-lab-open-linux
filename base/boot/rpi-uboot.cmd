@@ -19,6 +19,13 @@ tftp ${fdt_addr_r} ${ipaddr}/${fdtfile} || reset
 # HAT fan on the Raspberry Pi 4), files <node address>/overlays/<name>.dtbo.
 # uEnv.txt is loaded at the unused ramdisk address: this script is running
 # from scriptaddr.
+#
+# An overlay is optional: one that can't be loaded or applied is skipped,
+# the node boots without it instead of resetting in a loop. A failed fdt
+# apply leaves the device tree invalid (libfdt), so the device tree is
+# loaded again, without the overlays applied before. The libfdt of U-Boot
+# 2025.01 fails on rpi-poe (FDT_ERR_NOTFOUND: the phandle of the target
+# node replaced by the one of the overlay).
 if test -z "${ramdisk_addr_r}"; then setenv ramdisk_addr_r 0x02700000; fi
 if test -z "${overlay_addr_r}"; then setenv overlay_addr_r 0x03000000; fi
 setenv overlays
@@ -27,8 +34,14 @@ env import -t ${ramdisk_addr_r} ${filesize}
 fdt addr ${fdt_addr_r}
 fdt resize 0x10000
 for overlay in ${overlays}; do
-    tftp ${overlay_addr_r} ${ipaddr}/overlays/${overlay}.dtbo || reset
-    fdt apply ${overlay_addr_r} || reset
+    if tftp ${overlay_addr_r} ${ipaddr}/overlays/${overlay}.dtbo && fdt apply ${overlay_addr_r}; then
+        echo "Overlay ${overlay} applied"
+    else
+        echo "Overlay ${overlay} skipped: device tree loaded again without the overlays"
+        tftp ${fdt_addr_r} ${ipaddr}/${fdtfile} || reset
+        fdt addr ${fdt_addr_r}
+        fdt resize 0x10000
+    fi
 done
 
 # The root filesystem is the read-only NFS export of the image, /sbin/init
