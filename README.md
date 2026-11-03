@@ -51,13 +51,15 @@ and open Linux nodes:
   has none.
 - The network is configured by the kernel only (NFS root): no network
   manager, kernel interface names (`eth0`).
-- IoT-LAB node tools, cross-compiled from pinned revisions (`tools` stage):
-  openocd 0.11 (`/usr/local`) and the development openocd
-  (`/opt/openocd-dev`), oml2, control_node_serial, ftdi-utils, edbg,
-  ykushcmd, mjpg-streamer, cc2538-bsl, pycom-utils, and the gateway code
-  (`GATEWAY_CODE_REV` of iot-lab-gateway: `iotlab_flash`,
-  `serial_redirection`, udev rules). The gateway server itself is only
-  enabled in the gateway images.
+- The tools of every node, cross-compiled from pinned revisions (`tools`
+  stage): openocd (main revision, `/usr/local`) and openocd-legacy
+  (`/opt/openocd-legacy`, m3, a8-m3 and control nodes), and the gateway
+  code (`GATEWAY_CODE_REV` of iot-lab-gateway: `iotlab_flash`,
+  `serial_redirection`, udev rules), used by the open A8 to flash its M3.
+  The tools of the gateways only (control_node_serial, Fluent Bit, oml2,
+  ftdi-utils, edbg, ykushcmd, mjpg-streamer, cc2538-bsl, pycom-utils) and
+  the gateway server are added by the gateway images (iot-lab-gateway
+  `rootfs` target): the base images don't build them.
 - Label `org.iot-lab.linux-base.version` (the tag of the base image),
   inherited by the images built on it: the nodes boot the kernels of the
   base version deployed on the site, so an open Linux image must be built on
