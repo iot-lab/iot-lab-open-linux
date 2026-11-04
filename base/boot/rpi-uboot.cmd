@@ -10,6 +10,12 @@
 # Raspberry Pi U-Boot from the board revision, rootpath comes from the DHCP
 # root-path option (NFS root of the node).
 
+# U-Boot names the device tree after mainline Linux, the image ships the
+# Raspberry Pi kernel ones (same name on the Raspberry Pi 4)
+if test "${fdtfile}" = "bcm2836-rpi-2-b.dtb"; then setenv fdtfile bcm2709-rpi-2-b.dtb; fi
+if test "${fdtfile}" = "bcm2837-rpi-3-b.dtb"; then setenv fdtfile bcm2710-rpi-3-b.dtb; fi
+if test "${fdtfile}" = "bcm2837-rpi-3-b-plus.dtb"; then setenv fdtfile bcm2710-rpi-3-b-plus.dtb; fi
+
 # Kernel named by DHCP (<node address>/zImage), the same file without it
 if test -z "${bootfile}"; then setenv bootfile ${ipaddr}/zImage; fi
 tftp ${kernel_addr_r} ${bootfile} || reset
