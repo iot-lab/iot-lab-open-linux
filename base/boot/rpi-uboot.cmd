@@ -16,6 +16,11 @@ if test "${fdtfile}" = "bcm2836-rpi-2-b.dtb"; then setenv fdtfile bcm2709-rpi-2-
 if test "${fdtfile}" = "bcm2837-rpi-3-b.dtb"; then setenv fdtfile bcm2710-rpi-3-b.dtb; fi
 if test "${fdtfile}" = "bcm2837-rpi-3-b-plus.dtb"; then setenv fdtfile bcm2710-rpi-3-b-plus.dtb; fi
 
+# Serial console of the GPIO header: the PL011 UART on the Raspberry Pi 2,
+# the mini UART on the Raspberry Pi 3 and 4 (the PL011 drives Bluetooth)
+setenv console ttyS0
+if test "${fdtfile}" = "bcm2709-rpi-2-b.dtb"; then setenv console ttyAMA0; fi
+
 # Kernel named by DHCP (<node address>/zImage), the same file without it
 if test -z "${bootfile}"; then setenv bootfile ${ipaddr}/zImage; fi
 tftp ${kernel_addr_r} ${bootfile} || reset
@@ -52,5 +57,5 @@ done
 
 # The root filesystem is the read-only NFS export of the image, /sbin/init
 # of the image stacks a RAM overlay on top of it.
-setenv bootargs "root=/dev/nfs nfsroot=${rootpath},tcp ro rootwait ip=dhcp 8250.nr_uarts=1 console=ttyS0,115200 smsc95xx.macaddr=${ethaddr} lan78xx.macaddr=${ethaddr} net.ifnames=0 panic=15"
+setenv bootargs "root=/dev/nfs nfsroot=${rootpath},tcp ro rootwait ip=dhcp 8250.nr_uarts=1 console=${console},115200 smsc95xx.macaddr=${ethaddr} lan78xx.macaddr=${ethaddr} net.ifnames=0 panic=15"
 bootz ${kernel_addr_r} - ${fdt_addr_r} || reset
