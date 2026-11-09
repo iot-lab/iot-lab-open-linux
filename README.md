@@ -53,8 +53,9 @@ and open Linux nodes:
   manager, kernel interface names (`eth0`).
 - The tools of every node, cross-compiled from pinned revisions (`tools`
   stage): openocd (main revision, `/usr/local`) and openocd-legacy
-  (`/opt/openocd-legacy`, m3, a8-m3 and control nodes), and the gateway
-  code (`GATEWAY_CODE_REV` of iot-lab-gateway: `iotlab_flash`,
+  (`/opt/openocd-legacy`, m3, a8-m3 and control nodes; `/opt/openocd-dev`
+  links to it, the path of the gateway code of `GATEWAY_CODE_REV`), and the
+  gateway code (`GATEWAY_CODE_REV` of iot-lab-gateway: `iotlab_flash`,
   `serial_redirection`, udev rules), used by the open A8 to flash its M3.
   The tools of the gateways only (control_node_serial, Fluent Bit, oml2,
   ftdi-utils, edbg, ykushcmd, mjpg-streamer, cc2538-bsl, pycom-utils) and

@@ -120,7 +120,10 @@ RUN printf '%s\n' \
 
 # openocd: /usr/local/bin/openocd (main revision) for the open nodes and
 # /opt/openocd-legacy for the m3, a8-m3 and control nodes, the paths used
-# by the gateway code
+# by the gateway code. /opt/openocd-dev is a link to openocd-legacy: the path
+# of the gateway code of GATEWAY_CODE_REV (before iot-lab-gateway 27618f8),
+# used by iotlab_flash and iotlab-flash-idle to flash the A8-M3 of the open
+# A8. Remove it once GATEWAY_CODE_REV has 27618f8.
 RUN . /etc/cross.env && \
     git_checkout https://github.com/openocd-org/openocd.git ${OPENOCD_REV} openocd && \
     cd openocd && ./bootstrap with-submodules && \
@@ -136,7 +139,8 @@ RUN . /etc/cross.env && \
     cd openocd-legacy && ./bootstrap && \
     ./configure --host="$HOST" --prefix=/opt/openocd-legacy --disable-werror \
         --enable-ftdi --enable-cmsis-dap --enable-hidapi-libusb --enable-jlink && \
-    make -j"$(nproc)" && make DESTDIR=/out install
+    make -j"$(nproc)" && make DESTDIR=/out install && \
+    ln -s openocd-legacy /out/opt/openocd-dev
 
 # Gateway code: wheel (pure python, installed in base) and udev rules
 RUN git_checkout https://github.com/iot-lab/iot-lab-gateway.git ${GATEWAY_CODE_REV} iot-lab-gateway && \
