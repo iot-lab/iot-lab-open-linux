@@ -305,3 +305,11 @@ Variables:
   partitions (`build-a8/tmp/deploy/images/var-som-am35-mtd-rw/uImage`,
   `make TARGET=a8 build-kernel-mtd-rw`). Without it the armhf images have no
   A8 kernel.
+
+## License
+
+Apache License 2.0 (`Apache-2.0`), see [LICENSE](LICENSE) and
+[NOTICE](NOTICE). The license covers the files of this repository. The
+images built from it contain third-party software under its own licenses:
+Debian, Ubuntu and Raspberry Pi packages, and on the Jetson images the
+NVIDIA Jetson Linux packages (Jetson Linux license).

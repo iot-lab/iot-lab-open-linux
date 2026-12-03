@@ -1,0 +1,7 @@
+iot-lab-open-linux
+Copyright 2026 Inria
+
+This product is licensed under the Apache License, Version 2.0 (see
+LICENSE). The images it builds contain third-party software (Debian,
+Ubuntu, Raspberry Pi and NVIDIA Jetson Linux packages, Docker) under
+their own licenses.
