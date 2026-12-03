@@ -1,0 +1,75 @@
+name: Build images
+
+# One job per image and platform, with the targets of the Makefile. The
+# images are built, not pushed. The arm64 images build natively on the ARM
+# runners (public repository); the armhf images build on x86 runners, the
+# package installations under qemu emulation (a job can take a long time).
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'README.md'
+      - 'LICENSE'
+      - 'NOTICE'
+  pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'LICENSE'
+      - 'NOTICE'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Raspberry Pi and A8 images (Dockerfile), without the A8 kernels
+          # of iot-lab-yocto
+          - target: base-armhf
+            runner: ubuntu-latest
+          - target: base-arm64
+            runner: ubuntu-24.04-arm
+          - target: open-linux-base-armhf
+            runner: ubuntu-latest
+          - target: open-linux-base-arm64
+            runner: ubuntu-24.04-arm
+          - target: open-linux-iotlab-armhf
+            runner: ubuntu-latest
+          - target: open-linux-iotlab-arm64
+            runner: ubuntu-24.04-arm
+          # Jetson images (linux/arm64 only)
+          - target: jetson-nano-base
+            runner: ubuntu-24.04-arm
+          - target: jetson-nano-open-linux
+            runner: ubuntu-24.04-arm
+          - target: jetson-orin-base
+            runner: ubuntu-24.04-arm
+          - target: jetson-orin-open-linux
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      # The images and the build cache need more than the free space of
+      # the runner
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+              /opt/hostedtoolcache/CodeQL || true
+          docker system prune --all --force
+          df -h /
+      # qemu: the armhf images on the x86 runners only
+      - uses: docker/setup-qemu-action@v4
+        if: matrix.runner == 'ubuntu-latest'
+      - uses: docker/setup-buildx-action@v4
+      - name: Build ${{ matrix.target }}
+        run: make ${{ matrix.target }} TAG=ci-${{ github.sha }}
+      - name: Image size
+        run: docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}'
